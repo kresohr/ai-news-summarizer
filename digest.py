@@ -216,11 +216,15 @@ def fetch_articles(now, known):
     return chosen
 
 
-def build_prompt(now, articles):
-    profile = ""
-    if os.path.exists("profile.md"):
-        with open("profile.md", encoding="utf-8") as handle:
-            profile = handle.read().strip()
+def reader_profile():
+    if not os.path.exists("profile.md"):
+        return ""
+    with open("profile.md", encoding="utf-8") as handle:
+        return handle.read().strip()
+
+
+def build_prompt(now, articles, search_notes):
+    profile = reader_profile()
     lang = os.getenv("DIGEST_LANG", "English")
     packed = []
     for article in articles:
@@ -232,22 +236,25 @@ def build_prompt(now, articles):
                 "excerpt": article["summary"],
             }
         )
+    notes = (search_notes or "").strip()[:8000]
     return f"""You are a personal AI-news editor. Today is {now:%A %d %B %Y}.
-The stories below were collected from RSS feeds. Do not browse or invent stories.
+Do not browse. Use only the search notes and the RSS stories below.
 Pick up to 5 items most useful for this reader:
 {profile}
 
 Rules:
-- Use only the URLs in the list. Copy each url exactly.
-- Headline and summary must stay faithful to that item's title and excerpt.
-  Include concrete facts that are actually in the excerpt. Do not add numbers,
-  prices, or quotes that are not there.
+- Copy each url exactly from the material. Never invent a url.
+- Headline and summary must stay faithful to the notes or the excerpt.
+  Do not add numbers, prices, or quotes that are not there.
 - One short "why" line for this reader, or an empty string if it does not matter.
 - Write in {lang}, plain and friendly, no hype.
 Return ONLY JSON, no markdown fences, no prose, in this shape:
 {{"items":[{{"headline":"...","summary":"...","why":"...","source_name":"...","url":"https://..."}}]}}
 
-Stories:
+Search notes:
+{notes or "(none)"}
+
+RSS stories:
 {json.dumps(packed, ensure_ascii=False)}"""
 
 
@@ -361,7 +368,7 @@ def _groq_text(message):
     return ""
 
 
-def ask_groq(prompt):
+def groq_complete(prompt, search):
     key = os.getenv("GROQ_API_KEY")
     if not key:
         raise RuntimeError("missing API key")
@@ -372,6 +379,12 @@ def ask_groq(prompt):
         "temperature": 0.4,
         "max_completion_tokens": 4096,
     }
+    # browser_search is the free-tier web search on GPT-OSS models.
+    # groq/compound used to search by itself and was shut down on 2026-09-21.
+    if search and "compound" not in model and model.startswith("openai/gpt-oss"):
+        body["tools"] = [{"type": "browser_search"}]
+        body["tool_choice"] = "required"
+        body["reasoning_effort"] = "low"
     response = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -385,7 +398,22 @@ def ask_groq(prompt):
     if not choices:
         raise RuntimeError("empty choices")
     message = choices[0].get("message") or {}
-    return parse_json(_groq_text(message))
+    return _groq_text(message)
+
+
+def search_prompt(now, known):
+    recent = list(known)[-60:]
+    profile = reader_profile()
+    return f"""Today is {now:%A %d %B %Y}. Search the web for the most important AI news from the last 24 hours.
+Prefer stories useful to this reader:
+{profile}
+
+Skip stories already covered at these URLs: {json.dumps(recent)}
+Return up to 8 items. For each one include the original https URL, the source name, a one-sentence headline, and the concrete facts you found (names, numbers, versions, prices). Do not invent URLs."""
+
+
+def ask_groq(prompt):
+    return parse_json(groq_complete(prompt, search=False))
 
 
 def format_msg(items, now):
@@ -467,13 +495,22 @@ def run_digest():
         return
 
     articles = fetch_articles(now, state["links"])
-    if not articles:
+    notes = ""
+    if os.getenv("GROQ_API_KEY"):
+        try:
+            notes = groq_complete(search_prompt(now, state["links"]), search=True).strip()
+            log("groq search: ok" if notes else "groq search: empty")
+        except Exception as ex:
+            log(f"groq search failed: {safe_reason(ex)}")
+    if not articles and not notes:
         log("no new items")
         warn_and_exit()
-    allowed = {article["url"]: article for article in articles}
-    prompt = build_prompt(now, articles)
-    # Gemini 3.8 summarizes the feed text. Google Search is not required,
-    # so this stays on the free tier. Groq summarizes the same text if Gemini fails.
+    sources = {article["url"]: article["source_name"] for article in articles}
+    allowed = set(sources)
+    for found in re.findall(r"https?://[^\s\]\)\"'<>]+", notes):
+        allowed.add(found.rstrip(".,;"))
+    prompt = build_prompt(now, articles, notes)
+    # Gemini summarizes Groq's search notes and the RSS excerpts. No Google Search tool.
     chain = []
     if os.getenv("GEMINI_API_KEY"):
         chain.append(("gemini", ask_gemini))
@@ -496,12 +533,13 @@ def run_digest():
     fresh = []
     seen = set()
     for item in items:
-        source = allowed.get(item["url"])
-        if source is None or item["url"] in seen:
+        url = item["url"].rstrip(".,;")
+        if url not in allowed or url in seen:
             continue
-        seen.add(item["url"])
-        if not item.get("source_name"):
-            item["source_name"] = source["source_name"]
+        item["url"] = url
+        seen.add(url)
+        if not item.get("source_name") and url in sources:
+            item["source_name"] = sources[url]
         fresh.append(item)
         if len(fresh) == 5:
             break

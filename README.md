@@ -1,6 +1,6 @@
 # AI Daily Digest
 
-A free morning briefing of AI news. Each day at 06:15 UTC a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, the script reads the RSS feeds in `feeds.txt`, drops links already sent, and asks Gemini 3.8 Flash to pick five items and summarize them for the reader in `profile.md`. No web search is required, so this stays on the Gemini free tier. If Gemini fails, Groq summarizes the same feed text. The digest is delivered through the Telegram Bot API, and the links that were sent are stored in `sent.json`.
+A free morning briefing of AI news. Each day at 06:15 UTC a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, Groq searches the web with its built-in browser search. The script also reads the RSS feeds in `feeds.txt`. Gemini 3.8 Flash then writes the five-item Telegram digest from those notes and excerpts, using `profile.md`. Gemini is not given Google Search, so that summary stays on the free tier. If Gemini fails, Groq writes the digest from the same material without searching again. Sent links are stored in `sent.json`.
 
 Manual runs (`workflow_dispatch`) always send, including outside the morning window and even if a digest already went out today.
 
@@ -12,11 +12,11 @@ flowchart TD
   script --> gate{"Zagreb hour 7-9<br/>and not sent today?"}
   gate -->|no, and not manual| skip["Exit 0, status line only"]
   gate -->|yes, or manual| memory["Read sent.json"]
-  memory --> feeds["Fetch feeds.txt, last 30 hours"]
-  feeds -->|no new items| warn["Short Telegram warning, exit 1"]
-  feeds --> gemini["Gemini 3.8 summarizes the feed text"]
-  gemini -->|JSON items| filter["Keep URLs that were in the feeds"]
-  gemini -->|error or empty| groq["Groq summarizes the same text"]
+  memory --> gather["Groq browser search, plus feeds.txt"]
+  gather -->|nothing found| warn["Short Telegram warning, exit 1"]
+  gather --> gemini["Gemini 3.8 summarizes the notes"]
+  gemini -->|JSON items| filter["Keep URLs that appeared in the notes or feeds"]
+  gemini -->|error or empty| groq["Groq writes the digest from the same notes"]
   groq -->|JSON items| filter
   groq -->|error or empty| warn
   filter -->|nothing new| warn
@@ -32,8 +32,9 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 ## Features
 
 - Five items, each with a headline, a short factual summary, an optional “why it matters” line from `profile.md`, and a source link.
-- Stories come from the RSS and Atom feeds listed in `feeds.txt`, limited to the last 30 hours.
-- Gemini 3.8 Flash writes the digest from those excerpts. It is not given the Google Search tool, because grounding is not on the free tier.
+- Groq searches the live web (`browser_search` on `openai/gpt-oss-20b`). `groq/compound` was shut down on 21 September 2026.
+- RSS and Atom feeds in `feeds.txt` add items from the last 30 hours.
+- Gemini 3.8 Flash writes the digest from that material. It is not given Google Search, because grounding is not on the free tier.
 - Language, Gemini model, and Groq model are environment variables.
 - Duplicate URLs are dropped using `sent.json`. Entries older than 30 days are removed on each successful send.
 - Telegram HTML messages are split under the 4096-character limit.
@@ -45,16 +46,17 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 | Piece | What it uses | What you pay |
 | --- | --- | --- |
 | Runner | GitHub Actions on `ubuntu-latest` | Public repositories: Actions minutes are free. Each run is a few minutes. |
+| Web search | Groq `openai/gpt-oss-20b` with `browser_search` | Free tier is enough for one search a day. |
 | Feeds | RSS and Atom URLs in `feeds.txt` | Free. A failed feed is skipped. |
-| Summary | Gemini API, default `gemini-3.8-flash`, no search tool | Text input and output are free of charge. Google Search grounding is not used. `gemini-4-hydrogen` is also free for text, and it is not required here. `gemini-3.8-flash` has no announced shutdown date. |
-| Fallback | Groq Chat Completions, default `openai/gpt-oss-20b`, no browser tool | Optional. The same feed text is sent to Groq if Gemini fails. `groq/compound` was turned off on 21 September 2026. |
+| Summary | Gemini `gemini-3.8-flash`, no search tool | Text input and output are free of charge. `gemini-3.8-flash` has no announced shutdown date. |
+| Fallback writer | Same Groq model, without a second search | Used only when Gemini fails. It rewrites the notes already collected. |
 | Delivery | Telegram Bot API | Free. |
 | Memory | `sent.json` in this repository | Free. |
 
 ## Setup
 
-1. **Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), create an API key, and copy it. The free tier covers this summary call.
-2. **Groq key (optional).** Open [console.groq.com/keys](https://console.groq.com/keys) and create an API key. It is used only when Gemini fails.
+1. **Groq key.** Open [console.groq.com/keys](https://console.groq.com/keys) and create an API key. This is the web search.
+2. **Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), create an API key, and copy it. The free tier covers the summary.
 3. **Telegram bot.** In Telegram, open `@BotFather` and create a bot (or open an existing one). Go to `/mybots`, choose the bot, then **API Token**, and copy the token. Do not revoke a token that another project still uses.
 4. **Chat id.** Send any message to your bot from the chat that should receive the digest (a private chat with the bot is the usual choice). Then call `getUpdates` (replace the placeholder; do not commit the real token):
 
@@ -68,8 +70,8 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 
    | Name | Required | Value |
    | --- | --- | --- |
-   | `GEMINI_API_KEY` | yes | Gemini key from step 1 |
-   | `GROQ_API_KEY` | no | Groq key from step 2 |
+   | `GROQ_API_KEY` | yes | Groq key from step 1 |
+   | `GEMINI_API_KEY` | yes | Gemini key from step 2 |
    | `TG_TOKEN` | yes | Bot token from step 3 |
    | `TG_CHAT_ID` | yes | Chat id from step 4 |
 
@@ -94,8 +96,8 @@ Set these in `.github/workflows/digest.yml` (the `env:` block on the “Run dige
 | Variable | Default in the workflow | Role |
 | --- | --- | --- |
 | `DIGEST_LANG` | `English` | Language of headlines and summaries. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Model that summarizes the feed items. |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Fallback summarizer. It is not given a search tool; the stories are already in the prompt. |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Search model. Ids starting with `openai/gpt-oss` get `browser_search`. The fallback rewrite does not search again. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Model that writes the digest from the search notes and feed excerpts. |
 | `profile.md` | committed example | Who you are and what to prefer or ignore. The prompt pastes this file. Edit it and push; no secret belongs in it. |
 | `feeds.txt` | committed AI feeds | One HTTP URL per line. `#` starts a comment. Edit the list and push. |
 
@@ -121,7 +123,7 @@ python3 -m pip install -r requirements.txt
 python3 digest.py --dry-run
 ```
 
-That prints one sample HTML message and does not read keys, feeds, or call Gemini, Groq, or Telegram. A real local send needs `GEMINI_API_KEY`, `TG_TOKEN`, and `TG_CHAT_ID`, and it will update `sent.json` in the working tree. Do not commit a file that you filled during a private test if you do not want those URLs in the public history; the scheduled job is the intended writer.
+That prints one sample HTML message and does not read keys, feeds, or call Groq, Gemini, or Telegram. A real local send needs `GROQ_API_KEY`, `GEMINI_API_KEY`, `TG_TOKEN`, and `TG_CHAT_ID`, and it will update `sent.json` in the working tree. Do not commit a file that you filled during a private test if you do not want those URLs in the public history; the scheduled job is the intended writer.
 
 ## Troubleshooting
 
@@ -131,8 +133,8 @@ That prints one sample HTML message and does not read keys, feeds, or call Gemin
 | HTTP 401 from Telegram | Token does not match the bot | Copy the token again from BotFather → `/mybots` → API Token, and update `TG_TOKEN`. |
 | `feed failed` | That URL returned an error or was not valid XML | The other feeds are still used. Replace the URL in `feeds.txt`. |
 | `feeds: 0 items` | Every feed failed, or every item was already sent or older than 30 hours | Check the feed URLs. A manual run the same day tries again. |
-| `gemini failed` | Key, quota, or model id | Confirm `GEMINI_API_KEY`. Set `GEMINI_MODEL` if the id is rejected. Groq runs next when `GROQ_API_KEY` is set. |
-| `groq failed` | Key or model id | Optional path. Fix `GROQ_API_KEY` or leave it unset and rely on Gemini. |
+| `groq search failed` | Key, model id, or browser search rejected | Confirm `GROQ_API_KEY`. Leave `GROQ_MODEL` at `openai/gpt-oss-20b`. The RSS items are still summarized if any were fetched. |
+| `gemini failed` | Key, quota, or model id | Confirm `GEMINI_API_KEY`. Set `GEMINI_MODEL` if the id is rejected. Groq then writes the digest from the notes it already collected. |
 | `git push` fails with 403 | Workflow token is read-only | Settings → Actions → General → Workflow permissions → Read and write. |
 | Nothing arrived in the morning | Cron skipped, or the run started after 10:00 Zagreb | Check the Actions tab. The window is `7 <= hour <= 9`. Widen that check in `should_run` only if runs regularly land later. |
 | Same headline twice | Two URLs for one story | Expected edge case. Old URLs are already listed in the prompt. |
