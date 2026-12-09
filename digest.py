@@ -432,6 +432,40 @@ def ask_groq(prompt):
     return parse_json(groq_complete(prompt, search=False))
 
 
+def ask_openrouter(prompt):
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        raise RuntimeError("missing API key")
+    model = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+    response = None
+    for attempt in range(3):
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.4,
+                "max_tokens": 4096,
+            },
+            timeout=180,
+        )
+        if response.status_code not in (429, 500, 503) or attempt == 2:
+            break
+        log(f"openrouter busy: HTTP {response.status_code}")
+        time.sleep(20 * (attempt + 1))
+    if response.status_code >= 400:
+        raise RuntimeError(f"HTTP {response.status_code}")
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("empty choices")
+    return parse_json(_groq_text(choices[0].get("message") or {}))
+
+
 def format_msg(sections, now):
     escape = html.escape
     parts = [f"<b>AI digest · {now:%d.%m.%Y}</b>"]
@@ -525,7 +559,7 @@ def run_digest():
     if not articles and not notes:
         log("no new items")
         warn_and_exit()
-    if not os.getenv("GEMINI_API_KEY") and not os.getenv("GROQ_API_KEY"):
+    if not any(os.getenv(name) for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")):
         log("no provider configured")
         warn_and_exit()
     feed_sources = {article["url"]: article["source_name"] for article in articles}
@@ -582,6 +616,8 @@ def pick_items(now, material, source_label, allowed, sources, log_name):
         chain.append(("gemini", ask_gemini))
     if os.getenv("GROQ_API_KEY"):
         chain.append(("groq", ask_groq))
+    if os.getenv("OPENROUTER_API_KEY"):
+        chain.append(("openrouter", ask_openrouter))
     raw = []
     for name, fetch in chain:
         try:

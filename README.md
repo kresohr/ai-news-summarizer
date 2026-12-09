@@ -34,7 +34,7 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 - Five items, each with a headline, a short factual summary, an optional “why it matters” line from `profile.md`, and a source link.
 - Groq searches the live web (`browser_search` on `openai/gpt-oss-20b`). Gemini writes five items from those notes. `groq/compound` was shut down on 21 September 2026.
 - RSS and Atom feeds in `feeds.txt` supply a separate five items from the last 30 hours. The Telegram message has both groups, ten items when both sources have enough stories.
-- Gemini 3.8 Flash writes each group. It is not given Google Search, because grounding is not on the free tier.
+- Each group is summarized by Gemini 3.8 Flash, then by Groq if Gemini fails, then by the OpenRouter free router (`openrouter/free`) if Groq fails. None of those summary calls use web search.
 - Language, Gemini model, and Groq model are environment variables.
 - Duplicate URLs are dropped using `sent.json`. Entries older than 30 days are removed on each successful send.
 - Telegram HTML messages are split under the 4096-character limit.
@@ -49,7 +49,7 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 | Web search | Groq `openai/gpt-oss-20b` with `browser_search` | Free tier is enough for one search a day. |
 | Feeds | RSS and Atom URLs in `feeds.txt` | Free. A failed feed is skipped. |
 | Summary | Gemini `gemini-3.8-flash`, no search tool | Text input and output are free of charge. `gemini-3.8-flash` has no announced shutdown date. |
-| Fallback writer | Same Groq model, without a second search | Used only when Gemini fails. It rewrites the notes already collected. |
+| Fallback writer | Groq without a second search, then OpenRouter `openrouter/free` | Used only when the previous summary call fails. OpenRouter’s free router picks a free model. It does not search the web. |
 | Delivery | Telegram Bot API | Free. |
 | Memory | `sent.json` in this repository | Free. |
 
@@ -72,6 +72,7 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
    | --- | --- | --- |
    | `GROQ_API_KEY` | yes | Groq key from step 1 |
    | `GEMINI_API_KEY` | yes | Gemini key from step 2 |
+   | `OPENROUTER_API_KEY` | no | Key from [openrouter.ai/keys](https://openrouter.ai/keys). Used only after Gemini and Groq both fail to summarize. |
    | `TG_TOKEN` | yes | Bot token from step 3 |
    | `TG_CHAT_ID` | yes | Chat id from step 4 |
 
@@ -97,7 +98,8 @@ Set these in `.github/workflows/digest.yml` (the `env:` block on the “Run dige
 | --- | --- | --- |
 | `DIGEST_LANG` | `English` | Language of headlines and summaries. |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Search model. Ids starting with `openai/gpt-oss` get `browser_search`. The fallback rewrite does not search again. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Model that writes the digest from the search notes and feed excerpts. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | First summary model. |
+| `OPENROUTER_MODEL` | `openrouter/free` | Last summary model. `openrouter/free` routes to whatever free model is available. Do not append `:online`; that web plugin is billed. |
 | `profile.md` | committed example | Who you are and what to prefer or ignore. The prompt pastes this file. Edit it and push; no secret belongs in it. |
 | `feeds.txt` | committed AI feeds | One HTTP URL per line. `#` starts a comment. Edit the list and push. |
 
