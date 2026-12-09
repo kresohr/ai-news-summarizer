@@ -1,0 +1,8 @@
+# One feed URL per line. Lines starting with # are ignored.
+https://techcrunch.com/category/artificial-intelligence/feed/
+https://www.theverge.com/rss/ai-artificial-intelligence/index.xml
+https://feeds.arstechnica.com/arstechnica/technology-lab
+https://openai.com/news/rss.xml
+https://blog.google/technology/ai/rss/
+https://huggingface.co/blog/feed.xml
+https://www.technologyreview.com/topic/artificial-intelligence/feed
