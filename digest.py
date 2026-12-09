@@ -341,8 +341,18 @@ def run_digest():
         return
 
     prompt = build_prompt(state, now)
+    # Groq browser search works on the free tier. Gemini Google Search
+    # grounding does not, so Gemini runs only when Groq is unset or fails.
+    chain = []
+    if os.getenv("GROQ_API_KEY"):
+        chain.append(("groq", ask_groq))
+    if os.getenv("GEMINI_API_KEY"):
+        chain.append(("gemini", ask_gemini))
+    if not chain:
+        log("no provider configured")
+        warn_and_exit()
     items = []
-    for name, fetch in (("gemini", ask_gemini), ("groq", ask_groq)):
+    for name, fetch in chain:
         try:
             items = fetch(prompt)
             if items:
