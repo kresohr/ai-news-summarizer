@@ -133,6 +133,8 @@ That prints one sample HTML message and does not read keys, feeds, or call Groq,
 | HTTP 401 from Telegram | Token does not match the bot | Copy the token again from BotFather → `/mybots` → API Token, and update `TG_TOKEN`. |
 | `feed failed` | That URL returned an error or was not valid XML | The other feeds are still used. Replace the URL in `feeds.txt`. |
 | `feeds: 0 items` | Every feed failed, or every item was already sent or older than 30 hours | Check the feed URLs. A manual run the same day tries again. |
+| `gemini busy: HTTP 503` then `gemini failed: HTTP 503` | The model is overloaded | The script retries three times. Run the workflow again a few minutes later if it still fails. |
+| `groq busy: HTTP 429` | Free-tier rate limit, often right after the search call | The script waits and retries. A later run usually clears it. |
 | `groq search failed` | Key, model id, or browser search rejected | Confirm `GROQ_API_KEY`. Leave `GROQ_MODEL` at `openai/gpt-oss-20b`. The RSS items are still summarized if any were fetched. |
 | `gemini failed` | Key, quota, or model id | Confirm `GEMINI_API_KEY`. Set `GEMINI_MODEL` if the id is rejected. Groq then writes the digest from the notes it already collected. |
 | `git push` fails with 403 | Workflow token is read-only | Settings → Actions → General → Workflow permissions → Read and write. |

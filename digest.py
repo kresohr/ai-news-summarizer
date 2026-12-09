@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -337,12 +338,25 @@ def ask_gemini(prompt):
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.4),
-    )
-    return parse_json(response_text(response))
+    last_code = None
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+                contents=prompt,
+                config=types.GenerateContentConfig(temperature=0.4),
+            )
+            return parse_json(response_text(response))
+        except Exception as ex:
+            code = getattr(ex, "code", None) or getattr(ex, "status_code", None)
+            if code not in (429, 500, 503) or attempt == 2:
+                if code:
+                    raise RuntimeError(f"HTTP {code}") from None
+                raise
+            last_code = code
+            log(f"gemini busy: HTTP {code}")
+            time.sleep(20 * (attempt + 1))
+    raise RuntimeError(f"HTTP {last_code}")
 
 
 def _groq_text(message):
@@ -381,12 +395,18 @@ def groq_complete(prompt, search):
         body["tools"] = [{"type": "browser_search"}]
         body["tool_choice"] = "required"
         body["reasoning_effort"] = "low"
-    response = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json=body,
-        timeout=180,
-    )
+    response = None
+    for attempt in range(3):
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json=body,
+            timeout=180,
+        )
+        if response.status_code not in (429, 500, 503) or attempt == 2:
+            break
+        log(f"groq busy: HTTP {response.status_code}")
+        time.sleep(20 * (attempt + 1))
     if response.status_code >= 400:
         raise RuntimeError(f"HTTP {response.status_code}")
     payload = response.json()
