@@ -57,8 +57,9 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 
 1. **Groq key.** Open [console.groq.com/keys](https://console.groq.com/keys) and create an API key. This is the web search.
 2. **Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), create an API key, and copy it. The free tier covers the summary.
-3. **Telegram bot.** In Telegram, open `@BotFather` and create a bot (or open an existing one). Go to `/mybots`, choose the bot, then **API Token**, and copy the token. Do not revoke a token that another project still uses.
-4. **Chat id.** Send any message to your bot from the chat that should receive the digest (a private chat with the bot is the usual choice). Then call `getUpdates` (replace the placeholder; do not commit the real token):
+3. **OpenRouter key (optional).** Open [openrouter.ai/keys](https://openrouter.ai/keys) and create a key. This is the last summary attempt, after Gemini and Groq. The workflow calls the model `openrouter/free`.
+4. **Telegram bot.** In Telegram, open `@BotFather` and create a bot (or open an existing one). Go to `/mybots`, choose the bot, then **API Token**, and copy the token. Do not revoke a token that another project still uses.
+5. **Chat id.** Send any message to your bot from the chat that should receive the digest (a private chat with the bot is the usual choice). Then call `getUpdates` (replace the placeholder; do not commit the real token):
 
    ```bash
    curl -s "https://api.telegram.org/bot${TG_TOKEN}/getUpdates"
@@ -66,18 +67,18 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 
    In the JSON, read `message.chat.id`. That number is `TG_CHAT_ID`. If the result is empty, send the bot another message and call `getUpdates` again. A group id is often negative.
 
-5. **Repository secrets.** In this repo open **Settings → Secrets and variables → Actions → New repository secret** and add:
+6. **Repository secrets.** In this repo open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
    | Name | Required | Value |
    | --- | --- | --- |
    | `GROQ_API_KEY` | yes | Groq key from step 1 |
    | `GEMINI_API_KEY` | yes | Gemini key from step 2 |
    | `OPENROUTER_API_KEY` | no | Key from [openrouter.ai/keys](https://openrouter.ai/keys). Used only after Gemini and Groq both fail to summarize. |
-   | `TG_TOKEN` | yes | Bot token from step 3 |
-   | `TG_CHAT_ID` | yes | Chat id from step 4 |
+   | `TG_TOKEN` | yes | Bot token from step 4 |
+   | `TG_CHAT_ID` | yes | Chat id from step 5 |
 
-6. **Write permission.** Open **Settings → Actions → General → Workflow permissions**, select **Read and write permissions**, and save. The memory step cannot push `sent.json` without that.
-7. **First send.** Open **Actions → daily-ai-digest → Run workflow**. A manual run always sends. The job log should show a model status line and `Sent OK`, and a `digest-bot` commit should appear on `sent.json`.
+7. **Write permission.** Open **Settings → Actions → General → Workflow permissions**, select **Read and write permissions**, and save. The memory step cannot push `sent.json` without that.
+8. **First send.** Open **Actions → daily-ai-digest → Run workflow**. A manual run always sends. The job log should show a model status line and `Sent OK`, and a `digest-bot` commit should appear on `sent.json`.
 
 ## Schedule and daylight saving
 
