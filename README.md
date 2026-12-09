@@ -1,6 +1,6 @@
 # AI Daily Digest
 
-A free morning briefing of AI news. Twice each UTC morning a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, the script asks Gemini (with Google Search) for five news items from the last 24 hours, tailored with `profile.md`. If Gemini fails, it asks Groq. The digest is delivered through the Telegram Bot API, and the links that were sent are stored in `sent.json` so the next run can skip them.
+A free morning briefing of AI news. Each day at 06:15 UTC a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, the script asks Gemini (with Google Search) for five news items from the last 24 hours, tailored with `profile.md`. If Gemini fails, it asks Groq. The digest is delivered through the Telegram Bot API, and the links that were sent are stored in `sent.json` so the next run can skip them.
 
 Manual runs (`workflow_dispatch`) always send, including outside the morning window and even if a digest already went out today.
 
@@ -8,7 +8,7 @@ Manual runs (`workflow_dispatch`) always send, including outside the morning win
 
 ```mermaid
 flowchart TD
-  cron["Cron 05:15 and 06:15 UTC<br/>or Run workflow"] --> script["digest.py"]
+  cron["Cron 06:15 UTC<br/>or Run workflow"] --> script["digest.py"]
   script --> gate{"Zagreb hour 7-9<br/>and not sent today?"}
   gate -->|no, and not manual| skip["Exit 0, status line only"]
   gate -->|yes, or manual| memory["Read sent.json"]
@@ -47,7 +47,7 @@ Logs from the script are short status lines such as `gemini: 5 items` or `Skip: 
 | Delivery | Telegram Bot API | Free. |
 | Memory | `sent.json` in this repository | Free. |
 
-`gemini-2.5-flash` is no longer the model to pin: Google routes that id to a later Flash-Lite. The workflow sets `GEMINI_MODEL` to `gemini-3.8-flash`, which is on the free tier and supports Google Search grounding.
+`gemini-2.5-flash` is no longer the model to pin: Google routes that id to a later Flash-Lite. The workflow sets `GEMINI_MODEL` to `gemini-3.8-flash`. Token use for that model is free. Google Search grounding is not included on the free tier for Gemini 3 and newer (including `gemini-4-hydrogen`); a paid project includes 5,000 grounded requests per month. With a free key the Gemini step fails and the Groq fallback does the web search. `gemini-3.8-flash` has no announced shutdown date. Hydrogen is the newer general model, and its text calls are also free, but it does not add free grounding, so this repo stays on 3.8 Flash.
 
 ## Setup
 
@@ -76,14 +76,14 @@ Logs from the script are short status lines such as `gemini: 5 items` or `Skip: 
 
 ## Schedule and daylight saving
 
-GitHub cron is UTC and often starts several minutes late. Two schedules cover both Zagreb offsets. The script sends only when local hour is 7, 8, or 9 and `last_sent_date` is not today.
+GitHub cron is UTC and often starts several minutes late. One schedule, `15 6 * * *`, is 06:15 UTC. That hour falls inside the script’s send window in both seasons: local hour 7, 8, or 9, and `last_sent_date` is not today.
 
-| | 05:15 UTC | 06:15 UTC |
-| --- | --- | --- |
-| Winter (CET, UTC+1) | 06:15, skip | 07:15, **sends** |
-| Summer (CEST, UTC+2) | 07:15, **sends** | 08:15, already sent, skip |
+| | 06:15 UTC |
+| --- | --- |
+| Winter (CET, UTC+1) | 07:15, **sends** |
+| Summer (CEST, UTC+2) | 08:15, **sends** |
 
-Expect the message sometime between about 07:15 and 07:45 local time. A manual run does not look at the clock or at `last_sent_date`.
+In summer the message arrives about an hour later than in winter. Expect it a few minutes after that local time. A manual run does not look at the clock or at `last_sent_date`.
 
 ## Configuration
 
