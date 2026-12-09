@@ -1,4 +1,15 @@
 {
- "last_sent_date": null,
- "links": {}
+ "last_sent_date": "2026-12-09",
+ "links": {
+  "https://bfl.ai/blog/flux-3-1-video": "2026-12-09",
+  "https://code.visualstudio.com/updates/v1_150": "2026-12-09",
+  "https://techcrunch.com/2026/12/08/canva-launches-cora-a-new-ai-assistant-after-layoffs-and-slowing-growth/": "2026-12-09",
+  "https://techcrunch.com/2026/12/09/agentphone-raises-4-5m-to-give-ai-agents-their-own-phone-numbers/": "2026-12-09",
+  "https://techcrunch.com/2026/12/09/claudes-new-explore-page-will-let-you-find-artifacts-created-by-your-colleagues/": "2026-12-09",
+  "https://techcrunch.com/2026/12/09/founder-who-sold-fig-to-amazon-raises-41m-to-bring-vibe-coding-to-businesses/": "2026-12-09",
+  "https://www.cnbc.com/2026/12/09/google-gemini-minis-ai-agents.html": "2026-12-09",
+  "https://www.reeldrop.io": "2026-12-09",
+  "https://www.theverge.com/2026/12/9/22659434/openai-gpt-5-6-chatgpt-work": "2026-12-09",
+  "https://www.theverge.com/tech/1052532/google-gemini-ai-agent-work-minis": "2026-12-09"
+ }
 }
