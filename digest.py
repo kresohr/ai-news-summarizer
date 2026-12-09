@@ -7,6 +7,8 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 import requests
@@ -15,6 +17,10 @@ TZ = ZoneInfo("Europe/Zagreb")
 STATE = "sent.json"
 KEEP_DAYS = 30
 TG_LIMIT = 3900
+FEEDS_FILE = "feeds.txt"
+FEED_HOURS = 30
+FEED_LIMIT = 40
+EXCERPT_CHARS = 500
 MANUAL = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
 SAMPLE_ITEMS = [
@@ -93,27 +99,156 @@ def should_run(state, now):
     return 7 <= now.hour <= 9
 
 
-def build_prompt(state, now):
+def load_feed_urls():
+    if not os.path.exists(FEEDS_FILE):
+        return []
+    urls = []
+    with open(FEEDS_FILE, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.split("#", 1)[0].strip()
+            if line.startswith("http"):
+                urls.append(line)
+    return urls
+
+
+def _local_name(tag):
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+
+def _element_text(node):
+    if node is None:
+        return ""
+    return re.sub(r"\s+", " ", "".join(node.itertext())).strip()
+
+
+def _plain(value):
+    text = re.sub(r"<[^>]+>", " ", value or "")
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+def parse_when(value):
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        parsed = None
+    if parsed is None:
+        try:
+            parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed
+
+
+def parse_feed(raw, source_name):
+    root = ET.fromstring(raw)
+    found = []
+    for node in root.iter():
+        if _local_name(node.tag) not in ("item", "entry"):
+            continue
+        title = link = summary = published = ""
+        for child in list(node):
+            name = _local_name(child.tag)
+            if name == "title" and not title:
+                title = _plain(_element_text(child))
+            elif name == "link" and not link:
+                link = (child.get("href") or _element_text(child) or "").strip()
+            elif name in ("description", "summary", "content") and not summary:
+                summary = _plain(_element_text(child))
+            elif name in ("pubDate", "published", "updated", "date") and not published:
+                published = _element_text(child)
+        if title and link.startswith("http"):
+            found.append(
+                {
+                    "title": title[:240],
+                    "url": link,
+                    "summary": summary[:EXCERPT_CHARS],
+                    "source_name": source_name,
+                    "published": parse_when(published),
+                }
+            )
+    return found
+
+
+def fetch_articles(now, known):
+    urls = load_feed_urls()
+    if not urls:
+        log("no feeds configured")
+        return []
+    cutoff = now - dt.timedelta(hours=FEED_HOURS)
+    articles = []
+    seen = set(known)
+    failed = 0
+    for url in urls:
+        try:
+            response = requests.get(
+                url,
+                timeout=20,
+                headers={"User-Agent": "ai-daily-digest/1.0"},
+            )
+            if response.status_code >= 400:
+                raise RuntimeError(f"HTTP {response.status_code}")
+            host = url.split("/")[2]
+            parsed = parse_feed(response.content, host)
+        except Exception as ex:
+            failed += 1
+            log(f"feed failed: {safe_reason(ex)}")
+            continue
+        for article in parsed:
+            if article["url"] in seen:
+                continue
+            published = article["published"]
+            if published is not None and published < cutoff:
+                continue
+            seen.add(article["url"])
+            articles.append(article)
+    articles.sort(
+        key=lambda article: article["published"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc),
+        reverse=True,
+    )
+    chosen = articles[:FEED_LIMIT]
+    log(f"feeds: {len(chosen)} items, {failed} feeds failed")
+    for article in chosen:
+        article.pop("published", None)
+    return chosen
+
+
+def build_prompt(now, articles):
     profile = ""
     if os.path.exists("profile.md"):
         with open("profile.md", encoding="utf-8") as handle:
             profile = handle.read().strip()
-    recent = list(state["links"].keys())[-60:]
     lang = os.getenv("DIGEST_LANG", "English")
+    packed = []
+    for article in articles:
+        packed.append(
+            {
+                "title": article["title"],
+                "source_name": article["source_name"],
+                "url": article["url"],
+                "excerpt": article["summary"],
+            }
+        )
     return f"""You are a personal AI-news editor. Today is {now:%A %d %B %Y}.
-Search the web for the most important AI news from the last 24 hours.
-Pick exactly 5 items most useful for this reader:
+The stories below were collected from RSS feeds. Do not browse or invent stories.
+Pick up to 5 items most useful for this reader:
 {profile}
 
 Rules:
-- Only real news published in the last ~24h, each with its original source URL.
-- Skip anything already covered at these URLs: {json.dumps(recent)}
-- For each item: a bold-worthy one-sentence headline, 2-3 sentence summary with
-  concrete facts (names, numbers, versions, prices), and one short line on why it
-  matters to this reader (only if it genuinely does; otherwise an empty string).
+- Use only the URLs in the list. Copy each url exactly.
+- Headline and summary must stay faithful to that item's title and excerpt.
+  Include concrete facts that are actually in the excerpt. Do not add numbers,
+  prices, or quotes that are not there.
+- One short "why" line for this reader, or an empty string if it does not matter.
 - Write in {lang}, plain and friendly, no hype.
 Return ONLY JSON, no markdown fences, no prose, in this shape:
-{{"items":[{{"headline":"...","summary":"...","why":"...","source_name":"...","url":"https://..."}}]}}"""
+{{"items":[{{"headline":"...","summary":"...","why":"...","source_name":"...","url":"https://..."}}]}}
+
+Stories:
+{json.dumps(packed, ensure_ascii=False)}"""
 
 
 def parse_json(text):
@@ -202,10 +337,7 @@ def ask_gemini(prompt):
     response = client.models.generate_content(
         model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         contents=prompt,
-        config=types.GenerateContentConfig(
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            temperature=0.4,
-        ),
+        config=types.GenerateContentConfig(temperature=0.4),
     )
     return parse_json(response_text(response))
 
@@ -238,14 +370,8 @@ def ask_groq(prompt):
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.4,
+        "max_completion_tokens": 4096,
     }
-    # groq/compound (retired 2026-09-21) searched on its own.
-    # Current free-tier search uses browser_search on GPT-OSS models.
-    if "compound" not in model and model.startswith("openai/gpt-oss"):
-        body["tools"] = [{"type": "browser_search"}]
-        body["tool_choice"] = "required"
-        body["reasoning_effort"] = "low"
-        body["max_completion_tokens"] = 4096
     response = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -340,14 +466,19 @@ def run_digest():
         log(f"Skip: {now:%H:%M} Zagreb, last sent {state.get('last_sent_date')}")
         return
 
-    prompt = build_prompt(state, now)
-    # Groq browser search works on the free tier. Gemini Google Search
-    # grounding does not, so Gemini runs only when Groq is unset or fails.
+    articles = fetch_articles(now, state["links"])
+    if not articles:
+        log("no new items")
+        warn_and_exit()
+    allowed = {article["url"]: article for article in articles}
+    prompt = build_prompt(now, articles)
+    # Gemini 3.8 summarizes the feed text. Google Search is not required,
+    # so this stays on the free tier. Groq summarizes the same text if Gemini fails.
     chain = []
-    if os.getenv("GROQ_API_KEY"):
-        chain.append(("groq", ask_groq))
     if os.getenv("GEMINI_API_KEY"):
         chain.append(("gemini", ask_gemini))
+    if os.getenv("GROQ_API_KEY"):
+        chain.append(("groq", ask_groq))
     if not chain:
         log("no provider configured")
         warn_and_exit()
@@ -363,11 +494,14 @@ def run_digest():
             log(f"{name} failed: {safe_reason(ex)}")
 
     fresh = []
-    seen = set(state["links"])
+    seen = set()
     for item in items:
-        if item["url"] in seen:
+        source = allowed.get(item["url"])
+        if source is None or item["url"] in seen:
             continue
         seen.add(item["url"])
+        if not item.get("source_name"):
+            item["source_name"] = source["source_name"]
         fresh.append(item)
         if len(fresh) == 5:
             break
