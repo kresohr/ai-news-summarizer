@@ -34,7 +34,7 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 - Five items, each with a headline, a short factual summary, an optional “why it matters” line from `profile.md`, and a source link.
 - Groq searches the live web (`browser_search` on `openai/gpt-oss-20b`). Gemini writes five items from those notes. `groq/compound` was shut down on 21 September 2026.
 - RSS and Atom feeds in `feeds.txt` supply a separate five items from the last 30 hours. The Telegram message has both groups, ten items when both sources have enough stories.
-- Gemini 3.8 Flash writes each group. It is not given Google Search, because grounding is not on the free tier.
+- Each group is summarized by Gemini 3.8 Flash, then by Groq if Gemini fails, then by the OpenRouter free router (`openrouter/free`) if Groq fails. None of those summary calls use web search.
 - Language, Gemini model, and Groq model are environment variables.
 - Duplicate URLs are dropped using `sent.json`. Entries older than 30 days are removed on each successful send.
 - Telegram HTML messages are split under the 4096-character limit.
@@ -49,7 +49,7 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 | Web search | Groq `openai/gpt-oss-20b` with `browser_search` | Free tier is enough for one search a day. |
 | Feeds | RSS and Atom URLs in `feeds.txt` | Free. A failed feed is skipped. |
 | Summary | Gemini `gemini-3.8-flash`, no search tool | Text input and output are free of charge. `gemini-3.8-flash` has no announced shutdown date. |
-| Fallback writer | Same Groq model, without a second search | Used only when Gemini fails. It rewrites the notes already collected. |
+| Fallback writer | Groq without a second search, then OpenRouter `openrouter/free` | Used only when the previous summary call fails. OpenRouter’s free router picks a free model. It does not search the web. |
 | Delivery | Telegram Bot API | Free. |
 | Memory | `sent.json` in this repository | Free. |
 
@@ -57,8 +57,9 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 
 1. **Groq key.** Open [console.groq.com/keys](https://console.groq.com/keys) and create an API key. This is the web search.
 2. **Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), create an API key, and copy it. The free tier covers the summary.
-3. **Telegram bot.** In Telegram, open `@BotFather` and create a bot (or open an existing one). Go to `/mybots`, choose the bot, then **API Token**, and copy the token. Do not revoke a token that another project still uses.
-4. **Chat id.** Send any message to your bot from the chat that should receive the digest (a private chat with the bot is the usual choice). Then call `getUpdates` (replace the placeholder; do not commit the real token):
+3. **OpenRouter key (optional).** Open [openrouter.ai/keys](https://openrouter.ai/keys) and create a key. This is the last summary attempt, after Gemini and Groq. The workflow calls the model `openrouter/free`.
+4. **Telegram bot.** In Telegram, open `@BotFather` and create a bot (or open an existing one). Go to `/mybots`, choose the bot, then **API Token**, and copy the token. Do not revoke a token that another project still uses.
+5. **Chat id.** Send any message to your bot from the chat that should receive the digest (a private chat with the bot is the usual choice). Then call `getUpdates` (replace the placeholder; do not commit the real token):
 
    ```bash
    curl -s "https://api.telegram.org/bot${TG_TOKEN}/getUpdates"
@@ -66,17 +67,18 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 
    In the JSON, read `message.chat.id`. That number is `TG_CHAT_ID`. If the result is empty, send the bot another message and call `getUpdates` again. A group id is often negative.
 
-5. **Repository secrets.** In this repo open **Settings → Secrets and variables → Actions → New repository secret** and add:
+6. **Repository secrets.** In this repo open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
    | Name | Required | Value |
    | --- | --- | --- |
    | `GROQ_API_KEY` | yes | Groq key from step 1 |
    | `GEMINI_API_KEY` | yes | Gemini key from step 2 |
-   | `TG_TOKEN` | yes | Bot token from step 3 |
-   | `TG_CHAT_ID` | yes | Chat id from step 4 |
+   | `OPENROUTER_API_KEY` | no | Key from [openrouter.ai/keys](https://openrouter.ai/keys). Used only after Gemini and Groq both fail to summarize. |
+   | `TG_TOKEN` | yes | Bot token from step 4 |
+   | `TG_CHAT_ID` | yes | Chat id from step 5 |
 
-6. **Write permission.** Open **Settings → Actions → General → Workflow permissions**, select **Read and write permissions**, and save. The memory step cannot push `sent.json` without that.
-7. **First send.** Open **Actions → daily-ai-digest → Run workflow**. A manual run always sends. The job log should show a model status line and `Sent OK`, and a `digest-bot` commit should appear on `sent.json`.
+7. **Write permission.** Open **Settings → Actions → General → Workflow permissions**, select **Read and write permissions**, and save. The memory step cannot push `sent.json` without that.
+8. **First send.** Open **Actions → daily-ai-digest → Run workflow**. A manual run always sends. The job log should show a model status line and `Sent OK`, and a `digest-bot` commit should appear on `sent.json`.
 
 ## Schedule and daylight saving
 
@@ -97,7 +99,8 @@ Set these in `.github/workflows/digest.yml` (the `env:` block on the “Run dige
 | --- | --- | --- |
 | `DIGEST_LANG` | `English` | Language of headlines and summaries. |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Search model. Ids starting with `openai/gpt-oss` get `browser_search`. The fallback rewrite does not search again. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Model that writes the digest from the search notes and feed excerpts. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | First summary model. |
+| `OPENROUTER_MODEL` | `openrouter/free` | Last summary model. `openrouter/free` routes to whatever free model is available. Do not append `:online`; that web plugin is billed. |
 | `profile.md` | committed example | Who you are and what to prefer or ignore. The prompt pastes this file. Edit it and push; no secret belongs in it. |
 | `feeds.txt` | committed AI feeds | One HTTP URL per line. `#` starts a comment. Edit the list and push. |
 
@@ -133,6 +136,8 @@ That prints one sample HTML message and does not read keys, feeds, or call Groq,
 | HTTP 401 from Telegram | Token does not match the bot | Copy the token again from BotFather → `/mybots` → API Token, and update `TG_TOKEN`. |
 | `feed failed` | That URL returned an error or was not valid XML | The other feeds are still used. Replace the URL in `feeds.txt`. |
 | `feeds: 0 items` | Every feed failed, or every item was already sent or older than 30 hours | Check the feed URLs. A manual run the same day tries again. |
+| `gemini busy: HTTP 503` then `gemini failed: HTTP 503` | The model is overloaded | The script retries three times. Run the workflow again a few minutes later if it still fails. |
+| `groq busy: HTTP 429` | Free-tier rate limit, often right after the search call | The script waits and retries. A later run usually clears it. |
 | `groq search failed` | Key, model id, or browser search rejected | Confirm `GROQ_API_KEY`. Leave `GROQ_MODEL` at `openai/gpt-oss-20b`. The RSS items are still summarized if any were fetched. |
 | `gemini failed` | Key, quota, or model id | Confirm `GEMINI_API_KEY`. Set `GEMINI_MODEL` if the id is rejected. Groq then writes the digest from the notes it already collected. |
 | `git push` fails with 403 | Workflow token is read-only | Settings → Actions → General → Workflow permissions → Read and write. |

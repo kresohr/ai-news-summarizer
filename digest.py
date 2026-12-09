@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -337,12 +338,25 @@ def ask_gemini(prompt):
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.4),
-    )
-    return parse_json(response_text(response))
+    last_code = None
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+                contents=prompt,
+                config=types.GenerateContentConfig(temperature=0.4),
+            )
+            return parse_json(response_text(response))
+        except Exception as ex:
+            code = getattr(ex, "code", None) or getattr(ex, "status_code", None)
+            if code not in (429, 500, 503) or attempt == 2:
+                if code:
+                    raise RuntimeError(f"HTTP {code}") from None
+                raise
+            last_code = code
+            log(f"gemini busy: HTTP {code}")
+            time.sleep(20 * (attempt + 1))
+    raise RuntimeError(f"HTTP {last_code}")
 
 
 def _groq_text(message):
@@ -381,12 +395,18 @@ def groq_complete(prompt, search):
         body["tools"] = [{"type": "browser_search"}]
         body["tool_choice"] = "required"
         body["reasoning_effort"] = "low"
-    response = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json=body,
-        timeout=180,
-    )
+    response = None
+    for attempt in range(3):
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json=body,
+            timeout=180,
+        )
+        if response.status_code not in (429, 500, 503) or attempt == 2:
+            break
+        log(f"groq busy: HTTP {response.status_code}")
+        time.sleep(20 * (attempt + 1))
     if response.status_code >= 400:
         raise RuntimeError(f"HTTP {response.status_code}")
     payload = response.json()
@@ -410,6 +430,40 @@ Return up to 8 items. For each one include the original https URL, the source na
 
 def ask_groq(prompt):
     return parse_json(groq_complete(prompt, search=False))
+
+
+def ask_openrouter(prompt):
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        raise RuntimeError("missing API key")
+    model = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+    response = None
+    for attempt in range(3):
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.4,
+                "max_tokens": 4096,
+            },
+            timeout=180,
+        )
+        if response.status_code not in (429, 500, 503) or attempt == 2:
+            break
+        log(f"openrouter busy: HTTP {response.status_code}")
+        time.sleep(20 * (attempt + 1))
+    if response.status_code >= 400:
+        raise RuntimeError(f"HTTP {response.status_code}")
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("empty choices")
+    return parse_json(_groq_text(choices[0].get("message") or {}))
 
 
 def format_msg(sections, now):
@@ -505,7 +559,7 @@ def run_digest():
     if not articles and not notes:
         log("no new items")
         warn_and_exit()
-    if not os.getenv("GEMINI_API_KEY") and not os.getenv("GROQ_API_KEY"):
+    if not any(os.getenv(name) for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")):
         log("no provider configured")
         warn_and_exit()
     feed_sources = {article["url"]: article["source_name"] for article in articles}
@@ -562,6 +616,8 @@ def pick_items(now, material, source_label, allowed, sources, log_name):
         chain.append(("gemini", ask_gemini))
     if os.getenv("GROQ_API_KEY"):
         chain.append(("groq", ask_groq))
+    if os.getenv("OPENROUTER_API_KEY"):
+        chain.append(("openrouter", ask_openrouter))
     raw = []
     for name, fetch in chain:
         try:
