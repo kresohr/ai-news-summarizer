@@ -23,27 +23,37 @@ FEED_LIMIT = 40
 EXCERPT_CHARS = 500
 MANUAL = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
-SAMPLE_ITEMS = [
-    {
-        "headline": "Example lab ships a smaller open coding model",
-        "summary": (
-            "A sample item for local formatting checks. It names a fictional "
-            "12B model, a $0 API tier, and a Tuesday release."
-        ),
-        "why": "Useful if you try new coding models during the week.",
-        "source_name": "Example Daily",
-        "url": "https://example.com/ai-digest-sample-1",
-    },
-    {
-        "headline": "Video tool adds a longer free render",
-        "summary": (
-            "Another sample. A fictional editor now allows 20-second clips "
-            "on the free plan, up from 8 seconds."
-        ),
-        "why": "",
-        "source_name": "Example Desk",
-        "url": "https://example.com/ai-digest-sample-2",
-    },
+SAMPLE_SECTIONS = [
+    (
+        "From the web",
+        [
+            {
+                "headline": "Example lab ships a smaller open coding model",
+                "summary": (
+                    "A sample item for local formatting checks. It names a fictional "
+                    "12B model, a $0 API tier, and a Tuesday release."
+                ),
+                "why": "Useful if you try new coding models during the week.",
+                "source_name": "Example Daily",
+                "url": "https://example.com/ai-digest-sample-1",
+            }
+        ],
+    ),
+    (
+        "From feeds",
+        [
+            {
+                "headline": "Video tool adds a longer free render",
+                "summary": (
+                    "Another sample. A fictional editor now allows 20-second clips "
+                    "on the free plan, up from 8 seconds."
+                ),
+                "why": "",
+                "source_name": "Example Desk",
+                "url": "https://example.com/ai-digest-sample-2",
+            }
+        ],
+    ),
 ]
 
 
@@ -223,39 +233,25 @@ def reader_profile():
         return handle.read().strip()
 
 
-def build_prompt(now, articles, search_notes):
+def build_prompt(now, material, source_label):
     profile = reader_profile()
     lang = os.getenv("DIGEST_LANG", "English")
-    packed = []
-    for article in articles:
-        packed.append(
-            {
-                "title": article["title"],
-                "source_name": article["source_name"],
-                "url": article["url"],
-                "excerpt": article["summary"],
-            }
-        )
-    notes = (search_notes or "").strip()[:8000]
     return f"""You are a personal AI-news editor. Today is {now:%A %d %B %Y}.
-Do not browse. Use only the search notes and the RSS stories below.
+Do not browse. Use only the {source_label} below.
 Pick up to 5 items most useful for this reader:
 {profile}
 
 Rules:
 - Copy each url exactly from the material. Never invent a url.
-- Headline and summary must stay faithful to the notes or the excerpt.
+- Headline and summary must stay faithful to the material.
   Do not add numbers, prices, or quotes that are not there.
 - One short "why" line for this reader, or an empty string if it does not matter.
 - Write in {lang}, plain and friendly, no hype.
 Return ONLY JSON, no markdown fences, no prose, in this shape:
 {{"items":[{{"headline":"...","summary":"...","why":"...","source_name":"...","url":"https://..."}}]}}
 
-Search notes:
-{notes or "(none)"}
-
-RSS stories:
-{json.dumps(packed, ensure_ascii=False)}"""
+Material:
+{material}"""
 
 
 def parse_json(text):
@@ -416,17 +412,21 @@ def ask_groq(prompt):
     return parse_json(groq_complete(prompt, search=False))
 
 
-def format_msg(items, now):
+def format_msg(sections, now):
     escape = html.escape
     parts = [f"<b>AI digest · {now:%d.%m.%Y}</b>"]
-    for number, item in enumerate(items, 1):
-        block = f"<b>{number}. {escape(item['headline'])}</b>\n{escape(item['summary'])}"
-        if item.get("why"):
-            block += f"\n<i>{escape(item['why'])}</i>"
-        source = item.get("source_name") or "Source"
-        href = escape(item["url"], quote=True)
-        block += f'\n<a href="{href}">{escape(source)}</a>'
-        parts.append(block)
+    for title, items in sections:
+        if not items:
+            continue
+        parts.append(f"<b>{escape(title)}</b>")
+        for number, item in enumerate(items, 1):
+            block = f"<b>{number}. {escape(item['headline'])}</b>\n{escape(item['summary'])}"
+            if item.get("why"):
+                block += f"\n<i>{escape(item['why'])}</i>"
+            source = item.get("source_name") or "Source"
+            href = escape(item["url"], quote=True)
+            block += f'\n<a href="{href}">{escape(source)}</a>'
+            parts.append(block)
     return parts
 
 
@@ -505,50 +505,41 @@ def run_digest():
     if not articles and not notes:
         log("no new items")
         warn_and_exit()
-    sources = {article["url"]: article["source_name"] for article in articles}
-    allowed = set(sources)
-    for found in re.findall(r"https?://[^\s\]\)\"'<>]+", notes):
-        allowed.add(found.rstrip(".,;"))
-    prompt = build_prompt(now, articles, notes)
-    # Gemini summarizes Groq's search notes and the RSS excerpts. No Google Search tool.
-    chain = []
-    if os.getenv("GEMINI_API_KEY"):
-        chain.append(("gemini", ask_gemini))
-    if os.getenv("GROQ_API_KEY"):
-        chain.append(("groq", ask_groq))
-    if not chain:
+    if not os.getenv("GEMINI_API_KEY") and not os.getenv("GROQ_API_KEY"):
         log("no provider configured")
         warn_and_exit()
-    items = []
-    for name, fetch in chain:
-        try:
-            items = fetch(prompt)
-            if items:
-                log(f"{name}: {len(items)} items")
-                break
-            log(f"{name}: 0 items")
-        except Exception as ex:
-            log(f"{name} failed: {safe_reason(ex)}")
-
-    fresh = []
-    seen = set()
-    for item in items:
-        url = item["url"].rstrip(".,;")
-        if url not in allowed or url in seen:
-            continue
-        item["url"] = url
-        seen.add(url)
-        if not item.get("source_name") and url in sources:
-            item["source_name"] = sources[url]
-        fresh.append(item)
-        if len(fresh) == 5:
-            break
+    feed_sources = {article["url"]: article["source_name"] for article in articles}
+    search_urls = set()
+    for found in re.findall(r"https?://[^\s\]\)\"'<>]+", notes):
+        search_urls.add(found.rstrip(".,;"))
+    packed_feeds = json.dumps(
+        [
+            {
+                "title": article["title"],
+                "source_name": article["source_name"],
+                "url": article["url"],
+                "excerpt": article["summary"],
+            }
+            for article in articles
+        ],
+        ensure_ascii=False,
+    )
+    # Two summaries, five items each: web search, then the feeds.
+    web_items = pick_items(now, (notes or "").strip()[:8000], "web search notes", search_urls, {}, "web")
+    feed_allowed = set(feed_sources) - {item["url"] for item in web_items}
+    feed_items = pick_items(now, packed_feeds, "RSS stories", feed_allowed, feed_sources, "feeds")
+    fresh = web_items + feed_items
     if not fresh:
         log("no new items")
         warn_and_exit()
 
     try:
-        send_telegram(format_msg(fresh, now))
+        send_telegram(
+            format_msg(
+                [("From the web", web_items), ("From feeds", feed_items)],
+                now,
+            )
+        )
     except Exception as ex:
         log(f"telegram failed: {safe_reason(ex)}")
         sys.exit(1)
@@ -561,9 +552,45 @@ def run_digest():
     log("Sent OK")
 
 
+def pick_items(now, material, source_label, allowed, sources, log_name):
+    if not material or material == "[]":
+        log(f"{log_name}: 0 items")
+        return []
+    prompt = build_prompt(now, material, source_label)
+    chain = []
+    if os.getenv("GEMINI_API_KEY"):
+        chain.append(("gemini", ask_gemini))
+    if os.getenv("GROQ_API_KEY"):
+        chain.append(("groq", ask_groq))
+    raw = []
+    for name, fetch in chain:
+        try:
+            raw = fetch(prompt)
+            if raw:
+                break
+            log(f"{log_name} {name}: 0 items")
+        except Exception as ex:
+            log(f"{log_name} {name} failed: {safe_reason(ex)}")
+    chosen = []
+    seen = set()
+    for item in raw:
+        url = item["url"].rstrip(".,;")
+        if url not in allowed or url in seen:
+            continue
+        item["url"] = url
+        seen.add(url)
+        if not item.get("source_name") and url in sources:
+            item["source_name"] = sources[url]
+        chosen.append(item)
+        if len(chosen) == 5:
+            break
+    log(f"{log_name}: {len(chosen)} items")
+    return chosen
+
+
 def dry_run():
     now = dt.datetime.now(TZ)
-    parts = format_msg(SAMPLE_ITEMS, now)
+    parts = format_msg(SAMPLE_SECTIONS, now)
     chunks = chunk_parts(parts)
     for index, chunk in enumerate(chunks, 1):
         print(f"--- message {index} ({len(chunk)} chars) ---")

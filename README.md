@@ -1,6 +1,6 @@
 # AI Daily Digest
 
-A free morning briefing of AI news. Each day at 06:15 UTC a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, Groq searches the web with its built-in browser search. The script also reads the RSS feeds in `feeds.txt`. Gemini 3.8 Flash then writes the five-item Telegram digest from those notes and excerpts, using `profile.md`. Gemini is not given Google Search, so that summary stays on the free tier. If Gemini fails, Groq writes the digest from the same material without searching again. Sent links are stored in `sent.json`.
+A free morning briefing of AI news. Each day at 06:15 UTC a GitHub Actions workflow runs `digest.py`. When the local time in Europe/Zagreb is between 07:00 and 09:59, and nothing has been sent yet that calendar day, Groq searches the web with its built-in browser search, and the script reads the RSS feeds in `feeds.txt`. Gemini 3.8 Flash writes five items from the search notes and five items from the feeds, using `profile.md`. Gemini is not given Google Search, so that summary stays on the free tier. If Gemini fails, Groq writes the digest from the same material without searching again. Sent links are stored in `sent.json`.
 
 Manual runs (`workflow_dispatch`) always send, including outside the morning window and even if a digest already went out today.
 
@@ -14,9 +14,9 @@ flowchart TD
   gate -->|yes, or manual| memory["Read sent.json"]
   memory --> gather["Groq browser search, plus feeds.txt"]
   gather -->|nothing found| warn["Short Telegram warning, exit 1"]
-  gather --> gemini["Gemini 3.8 summarizes the notes"]
-  gemini -->|JSON items| filter["Keep URLs that appeared in the notes or feeds"]
-  gemini -->|error or empty| groq["Groq writes the digest from the same notes"]
+  gather --> gemini["Gemini writes 5 web items and 5 feed items"]
+  gemini -->|JSON items| filter["Keep each URL in its own source"]
+  gemini -->|error or empty| groq["Groq writes that group from the same notes"]
   groq -->|JSON items| filter
   groq -->|error or empty| warn
   filter -->|nothing new| warn
@@ -32,9 +32,9 @@ Logs from the script are short status lines such as `feeds: 12 items, 0 feeds fa
 ## Features
 
 - Five items, each with a headline, a short factual summary, an optional “why it matters” line from `profile.md`, and a source link.
-- Groq searches the live web (`browser_search` on `openai/gpt-oss-20b`). `groq/compound` was shut down on 21 September 2026.
-- RSS and Atom feeds in `feeds.txt` add items from the last 30 hours.
-- Gemini 3.8 Flash writes the digest from that material. It is not given Google Search, because grounding is not on the free tier.
+- Groq searches the live web (`browser_search` on `openai/gpt-oss-20b`). Gemini writes five items from those notes. `groq/compound` was shut down on 21 September 2026.
+- RSS and Atom feeds in `feeds.txt` supply a separate five items from the last 30 hours. The Telegram message has both groups, ten items when both sources have enough stories.
+- Gemini 3.8 Flash writes each group. It is not given Google Search, because grounding is not on the free tier.
 - Language, Gemini model, and Groq model are environment variables.
 - Duplicate URLs are dropped using `sent.json`. Entries older than 30 days are removed on each successful send.
 - Telegram HTML messages are split under the 4096-character limit.
