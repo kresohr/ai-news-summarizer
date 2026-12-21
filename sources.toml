@@ -1,0 +1,147 @@
+# Trusted news sources. Nothing outside this list can reach the digest.
+#
+# kind       "first_party" = the company announcing its own work
+#            "journalism"  = independent reporting or expert analysis
+#            When both cover one story, the first-party post is kept.
+# ai_filter  true for feeds that also cover other topics; only posts that
+#            mention AI are kept. Defaults to false.
+
+# --- First-party ---------------------------------------------------------
+
+[[source]]
+name = "OpenAI"
+url = "https://openai.com/news/rss.xml"
+kind = "first_party"
+
+[[source]]
+name = "Google AI"
+url = "https://blog.google/technology/ai/rss/"
+kind = "first_party"
+
+[[source]]
+name = "Google DeepMind"
+url = "https://deepmind.google/blog/rss.xml"
+kind = "first_party"
+
+[[source]]
+name = "Google Research"
+url = "https://research.google/blog/rss/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "Hugging Face"
+url = "https://huggingface.co/blog/feed.xml"
+kind = "first_party"
+
+[[source]]
+name = "Microsoft Research"
+url = "https://www.microsoft.com/en-us/research/feed/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "NVIDIA"
+url = "https://blogs.nvidia.com/feed/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "AWS Machine Learning"
+url = "https://aws.amazon.com/blogs/machine-learning/feed/"
+kind = "first_party"
+
+[[source]]
+name = "Meta Engineering"
+url = "https://engineering.fb.com/feed/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "GitHub Blog"
+url = "https://github.blog/feed/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "GitHub Changelog"
+url = "https://github.blog/changelog/feed/"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "VS Code"
+url = "https://code.visualstudio.com/feed.xml"
+kind = "first_party"
+ai_filter = true
+
+[[source]]
+name = "Ollama"
+url = "https://ollama.com/blog/rss.xml"
+kind = "first_party"
+
+# --- Journalism and expert analysis --------------------------------------
+
+[[source]]
+name = "TechCrunch"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+kind = "journalism"
+
+[[source]]
+name = "The Verge"
+url = "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+kind = "journalism"
+
+[[source]]
+name = "Ars Technica"
+url = "https://arstechnica.com/ai/feed/"
+kind = "journalism"
+
+[[source]]
+name = "MIT Technology Review"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+kind = "journalism"
+
+[[source]]
+name = "Wired"
+url = "https://www.wired.com/feed/tag/ai/latest/rss"
+kind = "journalism"
+
+[[source]]
+name = "The Guardian"
+url = "https://www.theguardian.com/technology/artificialintelligenceai/rss"
+kind = "journalism"
+
+[[source]]
+name = "BBC"
+url = "https://feeds.bbci.co.uk/news/technology/rss.xml"
+kind = "journalism"
+ai_filter = true
+
+[[source]]
+name = "CNBC"
+url = "https://www.cnbc.com/id/19854910/device/rss/rss.html"
+kind = "journalism"
+ai_filter = true
+
+[[source]]
+name = "IEEE Spectrum"
+url = "https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss"
+kind = "journalism"
+
+[[source]]
+name = "The Decoder"
+url = "https://the-decoder.com/feed/"
+kind = "journalism"
+
+[[source]]
+name = "Simon Willison"
+url = "https://simonwillison.net/atom/everything/"
+kind = "journalism"
+ai_filter = true
+
+[[source]]
+name = "404 Media"
+url = "https://www.404media.co/rss/"
+kind = "journalism"
+ai_filter = true
