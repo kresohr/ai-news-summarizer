@@ -15,7 +15,7 @@ from news_digest.models import Article, Draft
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = 180
 MAX_ATTEMPTS = 2
 RETRY_DELAY_SECONDS = 20
 TEMPORARY_ERRORS = {429, 500, 502, 503, 504}
@@ -72,6 +72,7 @@ class ChatSummarizer:
     endpoint: str
     model: str
     api_key: str = field(repr=False)
+    extra_options: dict[str, str] = field(default_factory=dict)
 
     def summarize(self, brief: Brief) -> list[Draft]:
         return parse_drafts(self._complete(build_prompt(brief)))
@@ -104,6 +105,7 @@ class ChatSummarizer:
                         "type": "json_schema",
                         "json_schema": {"name": "digest", "schema": RESPONSE_SCHEMA},
                     },
+                    **self.extra_options,
                 },
                 timeout=TIMEOUT_SECONDS,
             )
@@ -126,6 +128,7 @@ def available_summarizers(settings: Settings) -> list[Summarizer]:
                 endpoint=GEMINI_ENDPOINT,
                 model="gemma-4-26b-a4b-it",
                 api_key=settings.gemini_api_key,
+                extra_options={"reasoning_effort": "minimal"},  # Thinking is too slow here.
             ),
             ChatSummarizer(
                 name="Gemini Flash-Lite",
@@ -166,7 +169,7 @@ RULES
 - Use only facts stated in the article itself. Never add outside knowledge.
 - Copy names, numbers, prices and versions exactly. Leave out anything you are unsure of.
 - Keep the source's certainty: a rumour stays a rumour, a plan stays a plan.
-- Choose only one article per story.
+- Choose only one article per story or product release, even if the angles differ.
 - headline: one plain, specific sentence without hype.
 - summary: one to three short sentences.
 - why_it_matters: one short sentence for this reader, or "" if there is no clear reason.
