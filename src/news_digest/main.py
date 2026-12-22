@@ -16,7 +16,7 @@ from news_digest.feeds import fetch_articles
 from news_digest.grounding import check_drafts, quote_article
 from news_digest.history import History, load_history, save_history
 from news_digest.models import Digest, DigestItem
-from news_digest.selection import select_candidates
+from news_digest.selection import drop_repeated_stories, select_candidates
 from news_digest.summarizers import Brief, Summarizer, SummaryError, available_summarizers
 from news_digest.telegram import DeliveryError, TelegramChat, format_messages
 
@@ -81,7 +81,7 @@ def deliver(settings: Settings, now: datetime) -> int:
         logger.error("%s", error)
         return 1
 
-    history.record([item.url for item in digest.items], now)
+    history.record([item.url for item in digest.items], now, digest.items)
     save_history(history, HISTORY_FILE)
     logger.info("Sent %d items written by %s", len(digest.items), digest.written_by)
     return 0
@@ -131,12 +131,16 @@ def write_items(brief: Brief, summarizers: list[Summarizer]) -> tuple[list[Diges
         except SummaryError as error:
             logger.warning("%s failed: %s", summarizer.name, error)
             continue
-        items = check_drafts(drafts, brief.articles, brief.max_items)
+        items = drop_repeated_stories(
+            check_drafts(drafts, brief.articles, brief.max_items), brief.articles
+        )
         if items:
             return items, summarizer.name
         logger.warning("%s chose no known articles", summarizer.name)
-    quoted = [quote_article(article) for article in brief.articles[: brief.max_items]]
-    return quoted, "Source excerpts, no AI"
+    quoted = drop_repeated_stories(
+        [quote_article(article) for article in brief.articles], brief.articles
+    )
+    return quoted[: brief.max_items], "Source excerpts, no AI"
 
 
 def _warn_reader(chat: TelegramChat) -> None:

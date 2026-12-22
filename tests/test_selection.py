@@ -55,6 +55,84 @@ def test_same_story_keeps_the_first_party_post(make_article, now):
     assert select_candidates([report, announcement], History(), now) == [announcement]
 
 
+def test_rewritten_headlines_about_one_release_are_one_story(make_article, now):
+    copilot = make_article(
+        title="Claude Opus 5.6 and Claude Sonnet 5.6 in GitHub Copilot",
+        url="https://github.example/copilot",
+        text="Claude Opus 5.6 and Claude Sonnet 5.6 are now available in GitHub Copilot.",
+        source_name="GitHub Changelog",
+        is_first_party=True,
+    )
+    report = make_article(
+        title="Anthropic launches Claude Opus 5.6 and Sonnet 5.6 with improved computer use",
+        url="https://news.example/opus",
+        text="Anthropic is rolling out Claude Opus 5.6 and Sonnet 5.6 at the same prices.",
+        hours_old=1,
+    )
+    guide = make_article(
+        title="How to prompt Claude Opus 5.6 according to Anthropic's new guide",
+        url="https://news.example/guide",
+        text="Anthropic has published a guide to Claude Opus 5.6.",
+        hours_old=2,
+        source_name="The Decoder",
+    )
+
+    assert select_candidates([report, guide, copilot], History(), now) == [copilot]
+
+
+def test_same_product_launch_under_two_headlines_is_one_story(make_article, now):
+    announcement = make_article(
+        title="Introducing OpenAI Voyager",
+        url="https://openai.example/voyager",
+        source_name="OpenAI",
+        is_first_party=True,
+    )
+    report = make_article(
+        title="OpenAI launches Voyager, bringing advanced models to select companies",
+        url="https://cnbc.example/voyager",
+        hours_old=1,
+        source_name="CNBC",
+    )
+
+    assert select_candidates([report, announcement], History(), now) == [announcement]
+
+
+def test_related_but_different_stories_are_both_kept(make_article, now):
+    talk = make_article(
+        title="Meta Muses can now talk to each other",
+        url="https://verge.example/muse-talk",
+        text="Meta has given its Muse agents the ability to communicate.",
+    )
+    antitrust = make_article(
+        title="Indian nonprofit asks regulator to block Muse on WhatsApp",
+        url="https://tech.example/muse-antitrust",
+        text="Meta's Muse faces an antitrust challenge in India.",
+        source_name="TechCrunch",
+    )
+
+    selected = select_candidates([talk, antitrust], History(), now)
+
+    assert {article.url for article in selected} == {talk.url, antitrust.url}
+
+
+def test_a_sent_story_blocks_the_same_news_from_another_outlet(make_article, now):
+    sent = make_article(
+        title="Claude Opus 5.6 and Claude Sonnet 5.6 in GitHub Copilot",
+        url="https://github.example/copilot",
+        text="Claude Opus 5.6 and Claude Sonnet 5.6 are now available in GitHub Copilot.",
+    )
+    other = make_article(
+        title="Anthropic launches Claude Opus 5.6 and Sonnet 5.6",
+        url="https://news.example/opus",
+        text="Anthropic is rolling out Claude Opus 5.6 and Sonnet 5.6.",
+    )
+    history = History()
+    history.record([sent.url], now - timedelta(days=1))
+    history.remember_visible_stories([sent], now.date())
+
+    assert select_candidates([sent, other], history, now) == []
+
+
 def test_different_versions_are_different_stories(make_article, now):
     articles = [
         make_article(title="Nova 3.1 released", url="https://example.com/31"),

@@ -22,7 +22,7 @@ flowchart LR
 | `summarizers.py` | Asks the AI models, one after another |
 | `grounding.py` | Checks summaries against the original articles |
 | `telegram.py` | Formats and sends the messages |
-| `history.py` | Remembers what was sent |
+| `history.py` | Remembers what was sent, including the story behind each link |
 
 ## AI models
 
@@ -41,6 +41,7 @@ If a model is retired or overloaded, the next one takes over. The last line of e
 - Links and source names come from the feed, never from the model.
 - If a summary contains a number that is not in the article text, the source's own words are used instead.
 - Articles with almost no text are quoted, not summarized.
+- The same story is sent once, even when another outlet uses a different headline or link.
 
 These checks catch invented links and figures. They cannot catch every mistake, so open the source before relying on a story.
 

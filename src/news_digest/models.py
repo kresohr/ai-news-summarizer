@@ -44,6 +44,8 @@ class DigestItem:
     why_it_matters: str
     source_name: str
     url: str
+    title: str = ""
+    text: str = ""
 
 
 @dataclass(frozen=True, slots=True)

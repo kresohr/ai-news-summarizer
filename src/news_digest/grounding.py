@@ -37,6 +37,8 @@ def quote_article(article: Article) -> DigestItem:
         why_it_matters="",
         source_name=article.source.name,
         url=article.url,
+        title=article.title,
+        text=article.text,
     )
 
 
@@ -55,6 +57,8 @@ def _check(draft: Draft, article: Article) -> DigestItem:
         why_it_matters=draft.why_it_matters if is_reason_supported else "",
         source_name=article.source.name,
         url=article.url,
+        title=article.title,
+        text=article.text,
     )
 
 

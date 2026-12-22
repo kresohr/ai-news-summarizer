@@ -66,6 +66,39 @@ def test_next_writer_takes_over(make_article):
     assert items[0].headline == "Headline"
 
 
+def test_writer_cannot_keep_two_copies_of_one_story(make_article):
+    first = make_article(
+        title="Claude Opus 5.6 and Claude Sonnet 5.6 in GitHub Copilot",
+        url="https://github.example/copilot",
+        text="Claude Opus 5.6 and Claude Sonnet 5.6 are now available in GitHub Copilot.",
+    )
+    second = make_article(
+        title="How to prompt Claude Opus 5.6 according to Anthropic's new guide",
+        url="https://news.example/guide",
+        text="Anthropic has published a guide to Claude Opus 5.6.",
+    )
+    brief = Brief([first, second], "", "English", 8)
+    drafts = [
+        Draft(
+            article_id=0,
+            headline="Copilot gets Opus",
+            summary="It is available.",
+            why_it_matters="",
+        ),
+        Draft(
+            article_id=1,
+            headline="How to prompt Opus",
+            summary="A guide is out.",
+            why_it_matters="",
+        ),
+    ]
+
+    items, written_by = app.write_items(brief, [FakeWriter("Writer", drafts)])
+
+    assert written_by == "Writer"
+    assert [item.url for item in items] == [first.url]
+
+
 def test_sources_are_quoted_when_every_writer_fails(make_article):
     article = make_article()
     brief = Brief([article], "", "English", 8)
@@ -81,7 +114,9 @@ def test_second_run_on_the_same_day_sends_nothing(sent_messages, history_file, o
     assert app.deliver(SETTINGS, now + timedelta(hours=3)) == 0
 
     assert len(sent_messages) == 1
-    assert load_history(history_file).contains(one_article.url)
+    saved = load_history(history_file)
+    assert saved.contains(one_article.url)
+    assert saved.stories[0].title == one_article.title
 
 
 def test_manual_run_ignores_the_schedule(sent_messages, history_file, one_article, now):
