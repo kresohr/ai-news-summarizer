@@ -1,4 +1,4 @@
-from news_digest.grounding import check_drafts
+from news_digest.grounding import check_drafts, quote_article
 from news_digest.models import Draft
 
 
@@ -47,6 +47,26 @@ def test_title_only_articles_are_quoted(make_article):
     [item] = check_drafts([draft(summary="A guess about the release.")], [article], 8)
 
     assert (item.headline, item.summary) == ("Big release", "")
+
+
+def test_digest_stops_at_the_item_limit(make_article):
+    articles = [make_article(title=f"Story {n}", url=f"https://example.com/{n}") for n in range(3)]
+    drafts = [draft(article_id=n, summary="It is free.") for n in range(3)]
+
+    items = check_drafts(drafts, articles, 2)
+
+    assert [item.url for item in items] == ["https://example.com/0", "https://example.com/1"]
+
+
+def test_quoted_item_keeps_the_source_title_and_text(make_article):
+    article = make_article()
+
+    item = quote_article(article)
+
+    assert item.headline == article.title
+    assert item.title == article.title
+    assert item.text == article.text
+    assert item.url == article.url
 
 
 def test_unknown_and_repeated_articles_are_ignored(make_article):

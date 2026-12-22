@@ -142,6 +142,50 @@ def test_different_versions_are_different_stories(make_article, now):
     assert len(select_candidates(articles, History(), now)) == 2
 
 
+def test_candidate_list_is_capped(make_article, now):
+    articles = [
+        make_article(
+            title=f"Unique story {n} about model{n}",
+            url=f"https://example.com/{n}",
+            source_name=f"Source {n}",
+        )
+        for n in range(MAX_CANDIDATES + 5)
+    ]
+
+    selected = select_candidates(articles, History(), now)
+
+    assert len(selected) == MAX_CANDIDATES
+
+
+def test_ai_words_in_the_article_text_are_kept(make_article, now):
+    article = make_article(
+        title="Lab ships a laptop tool",
+        url="https://example.com/tool",
+        text="The download uses a new LLM that runs on a laptop.",
+        needs_ai_filter=True,
+    )
+
+    assert select_candidates([article], History(), now) == [article]
+
+
+def test_story_memory_expires_after_three_days(make_article, now):
+    sent = make_article(
+        title="Claude Opus 5.6 and Claude Sonnet 5.6 in GitHub Copilot",
+        url="https://github.example/copilot",
+        text="Claude Opus 5.6 and Claude Sonnet 5.6 are now available in GitHub Copilot.",
+    )
+    later = make_article(
+        title="Anthropic launches Claude Opus 5.6 and Sonnet 5.6",
+        url="https://news.example/opus",
+        text="Anthropic is rolling out Claude Opus 5.6 and Sonnet 5.6.",
+        hours_old=2,
+    )
+    history = History()
+    history.record([sent.url], now - timedelta(days=4))
+
+    assert select_candidates([later], history, now) == [later]
+
+
 def test_busy_source_does_not_crowd_out_others(make_article, now):
     busy = [
         make_article(

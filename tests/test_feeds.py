@@ -70,6 +70,55 @@ def test_one_broken_feed_does_not_stop_the_others(monkeypatch):
     assert [article.title for article in result.articles] == ["Atom post"]
 
 
+def test_http_error_skips_the_feed(monkeypatch):
+    def fake_get(url, **_):
+        response = requests.Response()
+        response.status_code = 503
+        response.url = url
+        return response
+
+    monkeypatch.setattr(feeds.requests, "get", fake_get)
+
+    result = feeds.fetch_articles([SOURCE])
+
+    assert result.working_sources == 0
+    assert result.articles == []
+
+
+def test_posts_without_a_title_link_or_date_are_dropped():
+    feed = b"""<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<item><title></title><link>https://example.com/no-title</link>
+  <pubDate>Mon, 21 Dec 2026 05:00:00 GMT</pubDate></item>
+<item><title>No link</title><link>ftp://example.com/file</link>
+  <pubDate>Mon, 21 Dec 2026 05:00:00 GMT</pubDate></item>
+<item><title>No date</title><link>https://example.com/no-date</link></item>
+<item><title>Kept</title><link>https://example.com/kept</link>
+  <pubDate>Mon, 21 Dec 2026 05:00:00 GMT</pubDate>
+  <description>A usable post.</description></item>
+</channel></rss>"""
+
+    [article] = feeds.parse_feed(feed, SOURCE)
+
+    assert article.title == "Kept"
+    assert article.url == "https://example.com/kept"
+
+
+def test_article_text_is_capped():
+    body = "word " * 400
+    feed = f"""<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<item><title>Long post</title><link>https://example.com/long</link>
+  <pubDate>Mon, 21 Dec 2026 05:00:00 GMT</pubDate>
+  <description>{body}</description></item>
+</channel></rss>""".encode()
+
+    [article] = feeds.parse_feed(feed, SOURCE)
+
+    assert len(article.text) <= feeds.MAX_ARTICLE_CHARACTERS
+    assert article.text.endswith("…")
+
+
 def test_project_source_list_is_valid():
     sources = load_sources()
 

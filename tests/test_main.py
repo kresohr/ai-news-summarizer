@@ -137,6 +137,36 @@ def test_failed_delivery_is_not_remembered(monkeypatch, history_file, one_articl
     assert not history_file.exists()
 
 
+def test_missing_telegram_settings_stop_delivery(now):
+    assert app.deliver(Settings.from_environment({}), now) == 1
+
+
+def test_first_run_with_no_history_is_due(now):
+    assert app.is_due(History(), now) is True
+    assert app.is_due(History(), now.replace(hour=5)) is False
+
+
+def test_dry_run_prints_without_sending_or_saving(
+    monkeypatch, sent_messages, history_file, one_article, now, capsys
+):
+    monkeypatch.setattr(app, "available_summarizers", lambda _: [])
+
+    assert app.preview(SETTINGS, now) == 0
+
+    printed = capsys.readouterr().out
+    assert one_article.title in printed
+    assert sent_messages == []
+    assert not history_file.exists()
+
+
+def test_nothing_new_sends_nothing(monkeypatch, sent_messages, history_file, now):
+    monkeypatch.setattr(app, "fetch_articles", lambda _: FetchResult([], 25))
+
+    assert app.deliver(SETTINGS, now) == 0
+    assert sent_messages == []
+    assert not history_file.exists()
+
+
 def test_reader_is_warned_when_every_feed_fails(monkeypatch, sent_messages, history_file, now):
     monkeypatch.setattr(app, "fetch_articles", lambda _: FetchResult([], 0))
 

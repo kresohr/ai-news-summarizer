@@ -56,6 +56,29 @@ def test_links_older_than_30_days_are_forgotten(now):
     assert history.contains("https://example.com/new")
 
 
+def test_missing_file_loads_as_empty_history(tmp_path):
+    history = load_history(tmp_path / "missing.json")
+
+    assert history.last_sent_at is None
+    assert history.sent_on_by_url == {}
+    assert history.stories == []
+
+
+def test_story_memory_is_dropped_after_three_days(now, make_article):
+    article = make_article()
+    history = History()
+    history.record([article.url], now - timedelta(days=4), [quote_article(article)])
+    history.record(
+        ["https://example.com/new"],
+        now,
+        [quote_article(make_article(url="https://example.com/new"))],
+    )
+
+    assert history.contains(article.url)
+    assert all(story.url != article.url for story in history.stories)
+    assert history.recent_stories(now.date())
+
+
 def test_damaged_file_is_not_silently_reset(tmp_path):
     path = tmp_path / "sent.json"
     path.write_text("{broken")

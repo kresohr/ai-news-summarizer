@@ -47,6 +47,52 @@ def test_long_digest_is_split_between_stories(now):
         assert message.count("<a ") == message.count("</a>")
 
 
+def test_reason_line_is_included(now):
+    item = DigestItem(
+        headline="Title",
+        summary="Text",
+        why_it_matters="Useful for coding.",
+        source_name="Example",
+        url="https://example.com/a",
+    )
+    digest = Digest(items=[item], written_by="Gemma 4", working_sources=25, total_sources=25)
+
+    [message] = format_messages(digest, now)
+
+    assert "<i>Useful for coding.</i>" in message
+
+
+def test_server_error_is_retried(monkeypatch, chat):
+    replies = iter([reply(500), reply(200)])
+    waits = []
+    monkeypatch.setattr(telegram.requests, "post", lambda *_, **__: next(replies))
+    monkeypatch.setattr(telegram.time, "sleep", waits.append)
+
+    chat.send("hello")
+
+    assert waits == [telegram.DEFAULT_RETRY_SECONDS]
+
+
+def test_retry_wait_is_capped(monkeypatch, chat):
+    replies = iter([reply(429, {"parameters": {"retry_after": 120}}), reply(200)])
+    waits = []
+    monkeypatch.setattr(telegram.requests, "post", lambda *_, **__: next(replies))
+    monkeypatch.setattr(telegram.time, "sleep", waits.append)
+
+    chat.send("hello")
+
+    assert waits == [telegram.LONGEST_RETRY_SECONDS]
+
+
+def test_temporary_failure_stops_after_three_attempts(monkeypatch, chat):
+    replies = iter([reply(503), reply(503), reply(503)])
+    monkeypatch.setattr(telegram.requests, "post", lambda *_, **__: next(replies))
+    monkeypatch.setattr(telegram.time, "sleep", lambda _: None)
+
+    with pytest.raises(DeliveryError, match="503"):
+        chat.send("hello")
+
+
 def test_rate_limit_is_respected(monkeypatch, chat):
     replies = iter([reply(429, {"parameters": {"retry_after": 7}}), reply(200)])
     waits = []
