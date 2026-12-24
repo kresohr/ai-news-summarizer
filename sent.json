@@ -1,7 +1,8 @@
 {
- "last_sent_at": "2026-12-23T09:50:25.717908+01:00",
+ "last_sent_at": "2026-12-24T09:54:50.178662+01:00",
  "links": {
   "https://arstechnica.com/ai/2026/12/vibe-coders-take-on-stravas-80-year-in-sport-paywall/": "2026-12-22",
+  "https://aws.amazon.com/blogs/machine-learning/bring-third-party-guardrails-to-your-ai-agents-in-amazon-bedrock-agentcore/": "2026-12-24",
   "https://aws.amazon.com/blogs/machine-learning/from-keywords-to-intent-how-nice-one-built-ai-powered-arabic-product-search-on-amazon-bedrock/": "2026-12-23",
   "https://aws.amazon.com/blogs/machine-learning/zuora-closes-the-agent-optimization-loop-turning-production-traces-for-agentic-rl-with-amazon-bedrock-agentcore-and-amazon-sagemaker-ai/": "2026-12-23",
   "https://bfl.ai/blog/flux-3-1-video": "2026-12-09",
@@ -13,12 +14,16 @@
   "https://deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents/": "2026-12-23",
   "https://openai.com/index/chatgpt-financial-services-updates": "2026-12-23",
   "https://simonwillison.net/2026/Dec/21/artificial-analysis/": "2026-12-22",
+  "https://simonwillison.net/2026/Dec/23/boris-cherny/": "2026-12-24",
+  "https://simonwillison.net/2026/Dec/23/datasette-edit/": "2026-12-24",
   "https://techcrunch.com/2026/12/08/canva-launches-cora-a-new-ai-assistant-after-layoffs-and-slowing-growth/": "2026-12-09",
   "https://techcrunch.com/2026/12/09/agentphone-raises-4-5m-to-give-ai-agents-their-own-phone-numbers/": "2026-12-09",
   "https://techcrunch.com/2026/12/09/claudes-new-explore-page-will-let-you-find-artifacts-created-by-your-colleagues/": "2026-12-09",
   "https://techcrunch.com/2026/12/09/founder-who-sold-fig-to-amazon-raises-41m-to-bring-vibe-coding-to-businesses/": "2026-12-09",
   "https://techcrunch.com/2026/12/22/friends-ai-pendant-now-does-errands-for-a-whopping-999-a-month/": "2026-12-23",
+  "https://the-decoder.com/chatgpt-and-codex-now-turn-text-prompts-into-layered-stereo-audio-tracks/": "2026-12-24",
   "https://the-decoder.com/claude-code-creator-boris-cherny-says-the-software-singularity-has-arrived/": "2026-12-22",
+  "https://the-decoder.com/google-creative-lab-open-sources-eight-skills-that-teach-ai-agents-music-theory-and-browser-audio/": "2026-12-24",
   "https://the-decoder.com/how-to-prompt-claude-opus-5-6-according-to-anthropics-new-guide/": "2026-12-22",
   "https://www.cnbc.com/2026/12/09/google-gemini-minis-ai-agents.html": "2026-12-09",
   "https://www.reeldrop.io": "2026-12-09",
@@ -34,6 +39,12 @@
    "text": "Frustrated that Strava\u2019s popular annual \u201cYear in Sport\u201d recaps are available\u2014 just like last year \u2014only to those who have subscriptions (which cost $80/year in the US), some users have taken matters into their own hands. Om Lahorey from Mumbai, India, created \u201c Yearbib ,\u201d a browser-based tool that takes the .ZIP file data exported from Strava and puts it into a recap-style set of cards that can easily be shared on social media. Lahorey said that he's not even a Strava user, but he was inspired to create Yearbib when he learned that Strava\u2019s end-of-year animation package now requires a subscription. Read full article Comments",
    "title": "Vibe coders take on Strava's $80 \"Year in Sport\" paywall",
    "url": "https://arstechnica.com/ai/2026/12/vibe-coders-take-on-stravas-80-year-in-sport-paywall/"
+  },
+  {
+   "sent_on": "2026-12-24",
+   "text": "If your security team already uses a provider to catch prompt injection, sensitive data, and harmful content, you might want to apply those checks to your AI agents. The hard part is getting that provider in front of every agent. Each provider has its own API, credentials, result format, and retry behavior. When each agent calls a provider on its own, you repeat the integration work for every agent, and you have no single place to apply policy or to see why an action was allowed or denied. In June 2026, we announced support for Amazon Bedrock Guardrails in AgentCore policy, a capability of Amazon Bedrock AgentCore and pre-announced support for third-party guardrail providers . At AWS re:Invent 2026, we announced the general availability of third-party guardrails in policy in Amazon Bedrock AgentCore .",
+   "title": "Bring third-party guardrails to your AI agents in Amazon Bedrock AgentCore",
+   "url": "https://aws.amazon.com/blogs/machine-learning/bring-third-party-guardrails-to-your-ai-agents-in-amazon-bedrock-agentcore/"
   },
   {
    "sent_on": "2026-12-23",
@@ -90,16 +101,40 @@
    "url": "https://simonwillison.net/2026/Dec/21/artificial-analysis/"
   },
   {
+   "sent_on": "2026-12-24",
+   "text": "When Claude Code launched in February 2025, Claude wrote a low single-digit percentage of the code merged at Anthropic. Fifteen months later, it wrote more than 80%. Today it\u2019s nearly 100% , and I haven\u2019t written a line by hand in over a year. [...] When I started the Claude Code team, we built six-month roadmaps to plot the course for where the product is going. Our first roadmap took 4-6 months to complete; the one after took 2-3 months; then one month; we have since given up on long-term roadmapping, and instead focus on improving our process for iterating and figuring out what to build next. \u2014 Boris Cherny , We are entering the software singularity Tags: coding-agents , anthropic , claude , generative-ai , boris-cherny , ai , llms , ai-assisted-programming",
+   "title": "Quoting Boris Cherny",
+   "url": "https://simonwillison.net/2026/Dec/23/boris-cherny/"
+  },
+  {
+   "sent_on": "2026-12-24",
+   "text": "Datasette Edit (Datasette Advent Day 23) Datasette Edit (at edit.datasette.io ) provides a new way to use Datasette that's designed to help create, modify, and clean SQLite database files. Datasette Edit evolved from Datasette Lite - Datasette in your browser using WebAssembly and Pyodide - but with the new goal of supporting private file manipulation using editing tools that run entirely in your browser. Datasette Edit can optionally provide AI-powered exploration and cleaning operations, using a Datasette Agent backend that runs against your existing OpenRouter account. Tags: projects , youtube , datasette , webassembly , pyodide , datasette-lite , openrouter , datasette-agent",
+   "title": "Datasette Edit (Datasette Advent Day 23)",
+   "url": "https://simonwillison.net/2026/Dec/23/datasette-edit/"
+  },
+  {
    "sent_on": "2026-12-23",
    "text": "The AI companion is adding web browsing and shopping capabilities, as the startup shifts to a premium subscription model.",
    "title": "Friend\u2019s AI pendant now does errands \u2014 for a whopping $999 a month",
    "url": "https://techcrunch.com/2026/12/22/friends-ai-pendant-now-does-errands-for-a-whopping-999-a-month/"
   },
   {
+   "sent_on": "2026-12-24",
+   "text": "ChatGPT and Codex can now generate stereo audio tracks for videos, games, and animations, complete with sound effects, ambient sounds, instrumental music, and synthetic speech. Users can control timing and volume right in the prompt. Songs, singing, and voice cloning are still off-limits. The article ChatGPT and Codex now turn text prompts into layered stereo audio tracks appeared first on The Decoder .",
+   "title": "ChatGPT and Codex now turn text prompts into layered stereo audio tracks",
+   "url": "https://the-decoder.com/chatgpt-and-codex-now-turn-text-prompts-into-layered-stereo-audio-tracks/"
+  },
+  {
    "sent_on": "2026-12-22",
    "text": "AI now writes nearly 100% of the code at Anthropic, and the company has scrapped long-term product roadmaps. Claude Code creator Boris Cherny says we've reached the \"software singularity.\" A single product engineer can now do as much work as 10 to 100 engineers did just a few years ago. The limiting factor is no longer code, he says, but imagination. The article Claude Code creator Boris Cherny says the \"software singularity\" has arrived appeared first on The Decoder .",
    "title": "Claude Code creator Boris Cherny says the \"software singularity\" has arrived",
    "url": "https://the-decoder.com/claude-code-creator-boris-cherny-says-the-software-singularity-has-arrived/"
+  },
+  {
+   "sent_on": "2026-12-24",
+   "text": "Google Creative Lab has released GemJam, an open-source package on GitHub that gives AI agents eight music skills developers can mix and match, from music theory and notation to MIDI control. Developers can use them to build apps like a digital music teacher or an interactive jazz trio. GemJam isn't an official Google product. The article Google Creative Lab open-sources eight skills that teach AI agents music theory and browser audio appeared first on The Decoder .",
+   "title": "Google Creative Lab open-sources eight skills that teach AI agents music theory and browser audio",
+   "url": "https://the-decoder.com/google-creative-lab-open-sources-eight-skills-that-teach-ai-agents-music-theory-and-browser-audio/"
   },
   {
    "sent_on": "2026-12-22",
